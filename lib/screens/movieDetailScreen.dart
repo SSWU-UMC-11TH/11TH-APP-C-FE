@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_rating_bar/flutter_rating_bar.dart';
 import 'package:movielog/data/models/tmdb_movie_dto.dart';
 import 'package:movielog/data/service/tmdb_movie_service.dart';
+import 'package:movielog/view_models/favorite_detail_view_model.dart';
 import 'package:movielog/view_models/movie_detail_view_model.dart';
 import 'package:movielog/view_models/submit_status.dart';
 import 'package:movielog/widgets/error_view.dart';
+import 'package:movielog/widgets/favorite_button.dart';
 import 'package:movielog/widgets/loading_view.dart';
 import 'package:movielog/widgets/rating_dialog.dart';
 import 'package:movielog/widgets/tmdb_poster_image.dart';
@@ -24,13 +26,16 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
   TmdbMovieDto? _movie;
   bool _loading = false;
   bool _failed = false;
-  bool isFavorite = false;
 
   @override
   void initState() {
     super.initState();
     _movie = widget.movie;
     if (_movie == null) _loadMovie(); // 직접 접근·새로고침 대비
+    // 화면이 처음 만들어질 때 서버의 즐겨찾기 여부를 한 번만 조회 (build에서는 조회하지 않음)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<FavoriteDetailViewModel>().load();
+    });
   }
 
   Future<void> _loadMovie() async {
@@ -56,28 +61,17 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     }
   }
 
-  void _toggleFavorite() {
-    setState(() => isFavorite = !isFavorite);
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(isFavorite ? '즐겨찾기에 추가했어요' : '즐겨찾기에서 삭제했어요'),
-      ),
-    );
-  }
-
   Future<void> _showRatingDialog() async {
     final vm = context.read<MovieDetailViewModel>();
     final messenger = ScaffoldMessenger.of(context);
 
     final saved = await showDialog<bool>(
       context: context,
-      barrierDismissible: false, // 저장 중 바깥 탭으로 닫히는 것 방지
+      barrierDismissible: false,
       builder: (_) => RatingDialog(
         onSubmit: (score, comment) async {
           await vm.createRating(score: score, comment: comment);
           if (vm.submitStatus != SubmitStatus.success) {
-            // 실패하면 Dialog가 열린 채 입력을 유지하고 서버 message를 보여줌
             throw StateError(vm.submitMessage ?? '저장에 실패했습니다.');
           }
         },
@@ -108,7 +102,6 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       );
     }
 
-
     return Scaffold(
       appBar: AppBar(title: Text(movie.title)),
       body: SingleChildScrollView(
@@ -125,9 +118,23 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            Text(movie.title,
-                style: Theme.of(context).textTheme.headlineSmall),
-            if (movie.releaseYear != null) Text(movie.releaseYear!),
+            // 제목·정보 오른쪽에 북마크 버튼
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(movie.title,
+                          style: Theme.of(context).textTheme.headlineSmall),
+                      if (movie.releaseYear != null) Text(movie.releaseYear!),
+                    ],
+                  ),
+                ),
+                const FavoriteButton(),
+              ],
+            ),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -148,47 +155,13 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
             else
               Text(movie.overview),
             const SizedBox(height: 24),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _toggleFavorite,
-                    icon: Icon(
-                        isFavorite ? Icons.bookmark : Icons.bookmark_border),
-                    label: const Text('즐겨찾기'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: FilledButton.icon(
-                    // 가입 결과의 memberId가 없으면 비활성
-                    onPressed: _showRatingDialog,
-                    icon: const Icon(Icons.rate_review_outlined),
-                    label: const Text('평점 남기기'),
-                  ),
-                ),
-              ],
-            ),
-                        const SizedBox(height: 24),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _toggleFavorite,
-                    icon: Icon(
-                        isFavorite ? Icons.bookmark : Icons.bookmark_border),
-                    label: const Text('즐겨찾기'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: _showRatingDialog,
-                    icon: const Icon(Icons.rate_review_outlined),
-                    label: const Text('평점 남기기'),
-                  ),
-                ),
-              ],
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _showRatingDialog,
+                icon: const Icon(Icons.rate_review_outlined),
+                label: const Text('평점 남기기'),
+              ),
             ),
           ],
         ),
@@ -196,4 +169,3 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     );
   }
 }
- 
