@@ -6,8 +6,14 @@ import 'package:movielog/widgets/tmdb_poster_image.dart';
 class MovieCard extends StatelessWidget {
   final TmdbMovieDto movie;
   final String? genreLabel;
+  final VoidCallback? onTap; // 없으면 기본: 상세로 push
 
-  const MovieCard({super.key, required this.movie, this.genreLabel});
+  const MovieCard({
+    super.key,
+    required this.movie,
+    this.genreLabel,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -16,8 +22,7 @@ class MovieCard extends StatelessWidget {
         [movie.releaseYear, genreLabel].whereType<String>().join(' · ');
 
     return GestureDetector(
-      // 상세 화면에는 TmdbMovieDto.id를 Path Parameter로 전달
-      onTap: () => context.push('/movies/${movie.id}', extra: movie),
+      onTap: onTap ?? () => context.push('/movies/${movie.id}', extra: movie),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

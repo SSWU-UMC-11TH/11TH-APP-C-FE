@@ -1,0 +1,50 @@
+import 'package:dio/dio.dart';
+import 'package:movielog/core/storage/token_storage.dart';
+
+class AuthInterceptor extends Interceptor {
+  AuthInterceptor(this._storage);
+  final TokenStorage _storage;
+
+  // 보호 요청(JWT를 붙일 요청)인지 판단합니다.
+  bool _isProtected(RequestOptions options) {
+    if (options.uri.host != 'workbook.devnoco.com') return false;
+    final path = options.uri.path;
+    final method = options.method.toUpperCase();
+
+    final w8Protected = path == '/v8/members/me' ||
+        path == '/v8/ratings' ||
+        path.startsWith('/v8/ratings/');
+
+    final favorites =
+        (path == '/v8/favorites' && (method == 'GET' || method == 'POST')) ||
+            (RegExp(r'^/v8/favorites/[1-9]\d*$').hasMatch(path) &&
+                (method == 'GET' || method == 'DELETE'));
+
+    final movieRecord = path == '/v8/movie-records' && method == 'POST';
+
+    return w8Protected || favorites || movieRecord;
+  }
+
+  @override
+  Future<void> onRequest(
+      RequestOptions options, RequestInterceptorHandler handler) async {
+    if (!_isProtected(options)) {
+      handler.next(options);
+      return;
+    }
+    options.headers.remove('Authorization');
+    try {
+      final token = await _storage.readAccessToken();
+      if (token != null && token.isNotEmpty) {
+        options.headers['Authorization'] = 'Bearer $token';
+      }
+      handler.next(options);
+    } catch (_) {
+      handler.reject(DioException(
+        requestOptions: options,
+        type: DioExceptionType.unknown,
+        error: StateError('인증 저장소를 읽지 못했습니다.'),
+      ));
+    }
+  }
+}
