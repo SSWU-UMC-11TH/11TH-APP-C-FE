@@ -4,6 +4,9 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
 import 'package:movielog/core/network/movie_log_client.dart';
 import 'package:movielog/core/network/tmdb_client.dart';
+import 'package:movielog/core/session/auth_session_bridge.dart';
+import 'package:movielog/core/session/session_guard.dart';
+import 'package:movielog/data/service/favorite_api_service.dart';
 import 'package:movielog/core/storage/token_storage.dart';
 import 'package:movielog/data/service/auth_api_service.dart';
 import 'package:movielog/data/service/member_api_service.dart';
@@ -58,6 +61,25 @@ class MovieLogApp extends StatelessWidget {
             context.read<TmdbMovieService>(),
             context.read<AuthViewModel>(),
           ),
+        ),
+        Provider<FavoriteApiService>(
+          create: (_) => FavoriteApiService(authClient), // 보호용 Client
+        ),
+        Provider<AuthSessionBridge>(
+          lazy: false, // 앱 시작부터 인증 상태를 지켜봄
+          create: (context) {
+            final auth = context.read<AuthViewModel>();
+            return AuthSessionBridge(
+              authSignals: auth,
+              sessionVersion: () => auth.sessionVersion,
+              verifiedEmail: () =>
+                  auth.status == AuthStatus.signedIn ? auth.member?.email : null,
+            );
+          },
+          dispose: (_, bridge) => bridge.dispose(),
+        ),
+        Provider<SessionGuard>(
+          create: (context) => context.read<AuthSessionBridge>().guard,
         ),
       ],
       child: const _MovieLogRouterApp(),
