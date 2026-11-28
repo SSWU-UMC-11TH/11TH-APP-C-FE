@@ -5,13 +5,24 @@ class AuthInterceptor extends Interceptor {
   AuthInterceptor(this._storage);
   final TokenStorage _storage;
 
-  // 보호 대상: MovieLog 서버의 내 정보, 평점 등록/수정/삭제만
+  // 보호 요청(JWT를 붙일 요청)인지 판단합니다.
   bool _isProtected(RequestOptions options) {
+    if (options.uri.host != 'workbook.devnoco.com') return false;
     final path = options.uri.path;
-    return options.uri.host == 'workbook.devnoco.com' &&
-        (path == '/v7/members/me' ||
-            path == '/v7/ratings' ||
-            path.startsWith('/v7/ratings/'));
+    final method = options.method.toUpperCase();
+
+    final w8Protected = path == '/v8/members/me' ||
+        path == '/v8/ratings' ||
+        path.startsWith('/v8/ratings/');
+
+    final favorites =
+        (path == '/v8/favorites' && (method == 'GET' || method == 'POST')) ||
+            (RegExp(r'^/v8/favorites/[1-9]\d*$').hasMatch(path) &&
+                (method == 'GET' || method == 'DELETE'));
+
+    final movieRecord = path == '/v8/movie-records' && method == 'POST';
+
+    return w8Protected || favorites || movieRecord;
   }
 
   @override
@@ -29,7 +40,6 @@ class AuthInterceptor extends Interceptor {
       }
       handler.next(options);
     } catch (_) {
-      // 서버 401과 기기 저장소 실패는 다른 오류
       handler.reject(DioException(
         requestOptions: options,
         type: DioExceptionType.unknown,
