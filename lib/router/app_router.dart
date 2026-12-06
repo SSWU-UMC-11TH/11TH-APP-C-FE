@@ -5,11 +5,13 @@ import 'package:provider/provider.dart';
 import '../core/session/session_guard.dart';
 import '../data/models/member_info.dart';
 import '../data/models/tmdb_movie_dto.dart';
+import '../data/services/app_info_service.dart';
 import '../data/services/favorite_api_service.dart';
 import '../data/services/member_api_service.dart';
 import '../data/services/rating_api_service.dart';
 import '../data/services/sign_up_service.dart';
 import '../data/services/tmdb_movie_service.dart';
+import '../screens/about_screen.dart';
 import '../screens/edit_profile_screen.dart';
 import '../screens/favorites_screen.dart';
 import '../screens/home_screen.dart';
@@ -23,6 +25,7 @@ import '../screens/my_ratings_screen.dart';
 import '../screens/register_screen.dart';
 import '../screens/splash_screen.dart';
 import '../view_models/auth_view_model.dart';
+import '../view_models/about_view_model.dart';
 import '../view_models/edit_profile_view_model.dart';
 import '../view_models/favorite_detail_view_model.dart';
 import '../view_models/favorites_view_model.dart';
@@ -224,6 +227,16 @@ class AppRouter {
                     child: const EditProfileScreen(),
                   );
                 },
+              ),
+              // 10주차: 앱 정보(TMDB 출처). root Navigator에 띄워 하단 NavigationBar를 가립니다.
+              GoRoute(
+                path: 'about', // 최종 경로: /my/about
+                parentNavigatorKey: rootNavigatorKey,
+                builder: (context, state) =>
+                    ChangeNotifierProvider<AboutViewModel>(
+                  create: (_) => AboutViewModel(AppInfoService())..load(),
+                  child: const AboutScreen(),
+                ),
               ),
               GoRoute(
                 path: 'favorites', // 최종 경로: /my/favorites

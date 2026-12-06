@@ -8,6 +8,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../view_models/auth_view_model.dart';
 import '../widgets/common_app_bar.dart';
+import 'about_screen.dart';
 
 /// 통계 한 칸에 들어갈 데이터.
 class ProfileStat {
@@ -34,6 +35,13 @@ class MyPageScreen extends StatelessWidget {
       appBar: CommonAppBar(
         title: '내 프로필',
         actions: [
+          // 10주차: 앱 정보 진입점. 로그아웃 버튼 왼쪽에 둡니다.
+          IconButton(
+            onPressed: () => context.push(AboutScreen.routePath),
+            icon: const Icon(Icons.info_outline),
+            color: AppColors.primary,
+            tooltip: '앱 정보',
+          ),
           // 토큰과 member를 지우면 Router가 /login으로 보냅니다. (만료 Snackbar 없음)
           IconButton(
             onPressed: () => context.read<AuthViewModel>().logout(),
