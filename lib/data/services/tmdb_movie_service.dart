@@ -6,7 +6,7 @@ import '../models/tmdb_movie_page_dto.dart';
 
 /// TMDB와 직접 통신하는 Service Layer.
 /// HTTP 요청과 JSON → DTO 변환만 담당하고 결과를 저장하지 않습니다(stateless).
-/// "인기 5개", "최대 30개", "선택된 장르" 같은 화면 정책은 ViewModel이 관리합니다.
+/// "인기 5개", "다음 page", "선택된 장르" 같은 화면 정책은 ViewModel이 관리합니다.
 class TmdbMovieService {
   TmdbMovieService(this._dio);
 
@@ -39,6 +39,23 @@ class TmdbMovieService {
     return TmdbMoviePageDto.fromJson(response.data ?? const {});
   }
 
+  /// TMDB Search Movie. 빈 검색어는 ViewModel에서 먼저 막아 호출하지 않습니다.
+  Future<TmdbMoviePageDto> searchMovies({
+    required int page,
+    required String query,
+  }) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/search/movie',
+      queryParameters: {
+        'query': query,
+        'page': page,
+        'language': 'ko-KR',
+        'include_adult': false,
+      },
+    );
+    return TmdbMoviePageDto.fromJson(response.data ?? const {});
+  }
+
   Future<List<TmdbGenreDto>> fetchGenres() async {
     final response = await _dio.get<Map<String, dynamic>>(
       '/genre/movie/list',
@@ -50,7 +67,7 @@ class TmdbMovieService {
         .toList();
   }
 
-  /// 상세 화면을 URL(/movies/:movieId)로 바로 열었을 때 영화 한 편을 조회합니다.
+  /// 영화 한 편 조회: 상세 화면 직접 진입, 내 즐겨찾기 카드의 제목·포스터 보충에 사용합니다.
   Future<TmdbMovieDto> fetchMovieDetail(int movieId) async {
     final response = await _dio.get<Map<String, dynamic>>(
       '/movie/$movieId',

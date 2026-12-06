@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
+import '../data/models/member_info.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../view_models/auth_view_model.dart';
 import '../widgets/common_app_bar.dart';
 
 /// 통계 한 칸에 들어갈 데이터.
@@ -27,9 +30,20 @@ class MyPageScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      appBar: CommonAppBar(title: '내 프로필'),
-      body: SingleChildScrollView(
+    return Scaffold(
+      appBar: CommonAppBar(
+        title: '내 프로필',
+        actions: [
+          // 토큰과 member를 지우면 Router가 /login으로 보냅니다. (만료 Snackbar 없음)
+          IconButton(
+            onPressed: () => context.read<AuthViewModel>().logout(),
+            icon: const Icon(Icons.logout),
+            color: AppColors.primary,
+            tooltip: '로그아웃',
+          ),
+        ],
+      ),
+      body: const SingleChildScrollView(
         padding: EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -43,6 +57,9 @@ class MyPageScreen extends StatelessWidget {
             FavoriteGenres(genres: _favoriteGenres),
             SizedBox(height: 24),
             MyRatingsEntryTile(),
+            SizedBox(height: 12),
+            // 9주차: "내가 등록한 평점" 아래에 "내 즐겨찾기" 행
+            MyFavoritesEntryTile(),
             SizedBox(height: 24),
             EditProfileButton(),
           ],
@@ -83,10 +100,61 @@ class ProfileHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
+        // GET /v8/members/me 결과(닉네임·이메일)를 구독합니다. (수정하면 바로 반영)
+        const _MemberInfoText(),
+      ],
+    );
+  }
+}
+
+/// 내 정보 표시: 불러오는 중 / 실패(재시도) / 닉네임·이메일
+class _MemberInfoText extends StatelessWidget {
+  const _MemberInfoText();
+
+  @override
+  Widget build(BuildContext context) {
+    final member = context.select<AuthViewModel, MemberInfo?>((a) => a.member);
+    final loadStatus =
+        context.select<AuthViewModel, MemberLoadStatus>((a) => a.memberStatus);
+
+    if (member == null) {
+      if (loadStatus == MemberLoadStatus.error) {
+        return Column(
+          children: [
+            Text(
+              '내 정보를 불러오지 못했어요.',
+              style: AppTextStyles.bodyMedium.copyWith(color: AppColors.gray),
+            ),
+            TextButton(
+              onPressed: () =>
+                  context.read<AuthViewModel>().loadMember(force: true),
+              child: const Text('다시 시도'),
+            ),
+          ],
+        );
+      }
+      return const Padding(
+        padding: EdgeInsets.all(8),
+        child: SizedBox(
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+
+    return Column(
+      children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Text('무비러버', style: AppTextStyles.titleLarge),
+            Flexible(
+              child: Text(
+                member.nickname,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.titleLarge,
+              ),
+            ),
             const SizedBox(width: 6),
             SvgPicture.asset(
               'assets/icons/movie.svg',
@@ -102,7 +170,7 @@ class ProfileHeader extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          '매주 주말엔 영화관으로 출근하는 프로 관람객.\n좋은 영화를 보고 기록하는 것을 좋아합니다.',
+          member.email,
           textAlign: TextAlign.center,
           style: AppTextStyles.bodyMedium.copyWith(color: AppColors.gray),
         ),
@@ -208,9 +276,11 @@ class EditProfileButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 주요 동작이라 배경이 있는 ElevatedButton을 사용합니다. (아직 기능 없음)
+    // 내 정보를 받은 뒤에만 켭니다. (수정 화면의 이메일·닉네임 초기값이 필요)
+    final hasMember =
+        context.select<AuthViewModel, bool>((a) => a.member != null);
     return ElevatedButton(
-      onPressed: () {},
+      onPressed: hasMember ? () => context.push('/my/profile/edit') : null,
       child: const Text('프로필 수정'),
     );
   }
@@ -235,6 +305,32 @@ class MyRatingsEntryTile extends StatelessWidget {
         trailing: const Icon(Icons.chevron_right),
         // push: 마이페이지 위에 쌓여서 뒤로가면 마이페이지로 돌아옵니다.
         onTap: () => context.push('/my/ratings'),
+      ),
+    );
+  }
+}
+
+class MyFavoritesEntryTile extends StatelessWidget {
+  const MyFavoritesEntryTile({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    // 내 정보(GET me)가 준비된 뒤에만 활성화합니다. (계정 구분에 email 사용)
+    final hasMember =
+        context.select<AuthViewModel, bool>((a) => a.member != null);
+    return Material(
+      color: AppColors.card,
+      shape: RoundedRectangleBorder(
+        side: const BorderSide(color: AppColors.border),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        enabled: hasMember,
+        leading: const Icon(Icons.bookmark_outline, color: AppColors.primary),
+        title: const Text('내 즐겨찾기', style: AppTextStyles.titleMedium),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.push('/my/favorites'),
       ),
     );
   }

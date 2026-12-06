@@ -28,22 +28,14 @@ class MyRatingsScreen extends StatelessWidget {
       ),
       body: Consumer<MyRatingsViewModel>(
         builder: (context, viewModel, child) {
-          return switch (viewModel.status) {
-            MyRatingsLoadStatus.idle ||
-            MyRatingsLoadStatus.loading => const MovieListLoading(),
-            // 저장 성공 뒤 재조회만 실패했다면 그 사실을 따로 안내합니다.
-            MyRatingsLoadStatus.error => MovieListError(
-                message: viewModel.refreshWarning ?? viewModel.message,
-                onRetry: () => context.read<MyRatingsViewModel>().load(),
-              ),
-            MyRatingsLoadStatus.empty =>
-              const MovieListEmpty(message: '아직 등록한 평점이 없어요.'),
-            MyRatingsLoadStatus.success => _RatingList(
-                ratings: viewModel.ratings,
-                memberId: viewModel.memberId,
-                notice: viewModel.message,
-              ),
-          };
+          final ratings = viewModel.ratings;
+          // 마지막 항목을 삭제하면 Empty UI로 바뀝니다.
+          if (ratings.isEmpty) {
+            return const MovieListEmpty(
+              message: '이번 로그인에서 등록한 평점이 없어요.\n영화 상세 화면에서 평점을 남겨 보세요.',
+            );
+          }
+          return _RatingList(ratings: ratings);
         },
       ),
     );
@@ -51,35 +43,20 @@ class MyRatingsScreen extends StatelessWidget {
 }
 
 class _RatingList extends StatelessWidget {
-  const _RatingList({
-    required this.ratings,
-    required this.memberId,
-    required this.notice,
-  });
+  const _RatingList({required this.ratings});
 
   final List<RatingWithMovie> ratings;
-  final int memberId;
-
-  /// 일부 영화 정보를 못 가져왔을 때의 안내
-  final String? notice;
 
   @override
   Widget build(BuildContext context) {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // 로그인한 본인의 평점이 아니라 학습용 공개 데이터임을 밝힙니다.
+        // v7에는 토큰 기반 "내 평점 전체 목록" API가 없어 이번 세션 등록분만 보여줍니다.
         Text(
-          '학습용 memberId $memberId의 평점 ${ratings.length}개',
+          '이번 로그인에서 등록한 평점 ${ratings.length}개',
           style: AppTextStyles.bodySmall,
         ),
-        if (notice != null) ...[
-          const SizedBox(height: 8),
-          Text(
-            notice!,
-            style: AppTextStyles.bodySmall.copyWith(color: AppColors.error),
-          ),
-        ],
         const SizedBox(height: 12),
         for (final entry in ratings) ...[
           RatingCard(entry: entry),
@@ -140,16 +117,12 @@ class RatingCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    movie?.title ?? '영화 정보를 찾을 수 없어요',
+                    // TMDB 정보가 없어도 평점은 지우지 않고 placeholder로 표시합니다.
+                    movie?.title ?? '영화 #${rating.movieId}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.titleMedium,
                   ),
-                  if (movie == null)
-                    Text(
-                      'movieId ${rating.movieId}',
-                      style: AppTextStyles.bodySmall,
-                    ),
                   const SizedBox(height: 4),
                   Text(
                     '${'★' * stars}${'☆' * (5 - stars)}  ${rating.score}점',
