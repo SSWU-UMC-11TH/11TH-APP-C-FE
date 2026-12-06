@@ -4,89 +4,71 @@ import '../models/common_response.dart';
 import '../models/rating_dto.dart';
 import '../models/rating_request.dart';
 
-/// v6 평점 API: 조회·등록·수정·삭제
+/// v7 등록·수정 result(Rating 객체) 파서
+RatingDto parseRatingResult(Object? data) {
+  if (data is! Map<String, dynamic>) {
+    throw StateError('평점 응답 형식이 올바르지 않습니다.');
+  }
+  final common = CommonResponse<RatingDto>.fromJson(
+    data,
+    (value) => RatingDto.fromJson(value as Map<String, dynamic>),
+  );
+  final rating = common.result;
+  if (rating == null) throw StateError('평점 result가 없습니다.');
+  return rating;
+}
+
+/// 공개 유저별 평점 조회는 공통 형식 없이 배열을 그대로 반환합니다.
+List<RatingDto> parseRatingList(Object? data) {
+  if (data is! List) throw StateError('평점 목록 응답은 배열이어야 합니다.');
+  return data
+      .map((value) => RatingDto.fromJson(value as Map<String, dynamic>))
+      .toList();
+}
+
+/// v7 평점 API.
+/// - 유저별 평점 조회(공개)는 공개용 Client → 토큰이 붙지 않습니다.
+/// - 등록·수정·삭제(보호)는 보호용 Client → AuthInterceptor가 Bearer를 붙입니다.
+/// 어떤 Client로 보낼지는 Service가 정하므로 ViewModel은 Dio를 모릅니다.
 class RatingApiService {
-  RatingApiService(this._dio);
+  RatingApiService(this._publicDio, this._authDio);
 
-  final Dio _dio;
+  final Dio _publicDio;
+  final Dio _authDio;
 
-  /// GET /v6/members/{memberId}/ratings
-  /// 성공은 공통 형식 없이 배열을 그대로 반환합니다. (결과가 없으면 빈 배열)
-  Future<List<RatingDto>> fetchMyRatings(int memberId) async {
-    final response = await _dio.get('/v6/members/$memberId/ratings');
-    final list = response.data as List<dynamic>;
-    return list
-        .map((item) => RatingDto.fromJson(item as Map<String, dynamic>))
-        .toList();
+  /// GET /v8/members/{memberId}/ratings (공개)
+  /// v7 로그인·내 정보 응답에는 memberId가 없어서, 현재 앱의 "내 평점" 화면은 이 API를 쓰지 않습니다.
+  Future<List<RatingDto>> fetchMemberRatings(int memberId) async {
+    final response = await _publicDio.get('/v8/members/$memberId/ratings');
+    return parseRatingList(response.data);
   }
 
-  /// POST /v6/members/{memberId}/ratings → 201 + wrapper
-  Future<void> createRating({
-    required int memberId,
-    required CreateRatingRequest request,
-  }) async {
-    final response = await _dio.post(
-      '/v6/members/$memberId/ratings',
-      data: request.toJson(),
-    );
-    // 201을 성공으로 처리합니다.
-    // 명세의 result(ratingId 숫자 / 예시 null)가 확정되지 않아 result!로 강제 파싱하지 않고,
-    // 등록 뒤에는 GET으로 목록을 다시 확인합니다.
-    if (response.statusCode != 201) {
-      throw StateError('예상하지 못한 등록 응답: ${response.statusCode}');
-    }
+  /// POST /v8/ratings → 201 + result Rating (body에 memberId 없음)
+  Future<RatingDto> createRating(CreateRatingRequest request) async {
+    final response = await _authDio.post('/v8/ratings', data: request.toJson());
+    return parseRatingResult(response.data);
   }
 
-  /// PATCH /v6/members/{memberId}/ratings/{ratingId} → 200 + result null
-  /// comment를 생략하면 기존 후기가 null로 덮이므로 항상 명시적으로 보냅니다.
-  Future<void> updateRating({
-    required int memberId,
+  /// PATCH /v8/ratings/{ratingId} → 200 + result Rating
+  /// 부분 수정이 아니라 전체 교체입니다. comment를 빼면 기존 후기가 null로 덮이므로
+  /// score·comment를 항상 함께 보냅니다.
+  Future<RatingDto> updateRating({
     required int ratingId,
     required int score,
     String? comment,
   }) async {
-    await _dio.patch(
-      '/v6/members/$memberId/ratings/$ratingId',
+    final response = await _authDio.patch(
+      '/v8/ratings/$ratingId',
       data: {'score': score, 'comment': comment},
     );
+    return parseRatingResult(response.data);
   }
 
-  /// DELETE /v6/members/{memberId}/ratings/{ratingId} → 204 (body 없음)
-  /// 204 응답 body는 JSON으로 파싱하지 않습니다.
-  Future<void> deleteRating({
-    required int memberId,
-    required int ratingId,
-  }) async {
-    final response = await _dio.delete(
-      '/v6/members/$memberId/ratings/$ratingId',
-    );
-    if (response.statusCode != 204) {
+  /// DELETE /v8/ratings/{ratingId} → 200 + result null (v6의 204가 아닙니다)
+  Future<void> deleteRating(int ratingId) async {
+    final response = await _authDio.delete('/v8/ratings/$ratingId');
+    if (response.statusCode != 200) {
       throw StateError('예상하지 못한 삭제 응답: ${response.statusCode}');
     }
   }
-}
-
-/// 평점 쓰기 실패: 서버 message를 그대로 보여줍니다.
-/// (같은 COMMON404라도 등록은 "유저", 수정·삭제는 "평점"을 가리키므로 문구를 새로 만들지 않습니다)
-String writeErrorMessage(DioException error) {
-  final common = CommonResponse.tryParseError(error.response?.data);
-  return common?.message ?? '요청에 실패했습니다. 잠시 후 다시 시도해 주세요.';
-}
-
-/// 403·404는 화면의 목록이 서버 상태와 어긋났다는 뜻이라 목록을 다시 조회합니다.
-/// 400(별점 범위)·409(중복 등록)는 값만 고쳐 다시 시도하면 되므로 재조회하지 않습니다.
-bool shouldRefreshAfterRatingError(DioException error) {
-  final code = CommonResponse.tryParseError(error.response?.data)?.code;
-  return code == 'COMMON403' || code == 'COMMON404';
-}
-
-/// 평점 목록 조회(GET) 실패 문구
-String writeMyRatingsErrorMessage(DioException error) {
-  // v6 오류는 공통 형식이므로 서버 message가 있으면 우선 사용합니다.
-  final common = CommonResponse.tryParseError(error.response?.data);
-  if (common != null) return common.message;
-  final status = error.response?.statusCode;
-  if (status == 400) return 'memberId 형식을 다시 확인해 주세요.';
-  if (status == 404) return '존재하지 않는 회원입니다.';
-  return '평점을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
 }

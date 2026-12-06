@@ -1,4 +1,4 @@
-/// POST /v6/members 요청 body (Dart 객체 → JSON)
+/// POST /v8/members 요청 body (Dart 객체 → JSON)
 class CreateMemberRequest {
   const CreateMemberRequest({
     required this.email,

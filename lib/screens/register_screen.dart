@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import '../data/models/create_member_request.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
-import '../view_models/learning_member_session.dart';
 import '../view_models/sign_up_view_model.dart';
 import '../view_models/submit_status.dart';
 import '../widgets/common_app_bar.dart';
@@ -101,18 +100,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     final memberId = viewModel.createdMemberId;
     if (viewModel.submitStatus == SubmitStatus.success && memberId != null) {
-      context.read<LearningMemberSession>().setMemberId(memberId);
+      // 8주차: 가입만으로는 로그인되지 않습니다. 토큰은 로그인 API에서만 받습니다.
       // ScaffoldMessenger는 앱 최상단에 있어서 화면이 바뀌어도 Snackbar가 남습니다.
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text('회원가입 완료! 학습용 memberId: $memberId'),
+          const SnackBar(
+            content: Text('회원가입 완료! 가입한 이메일로 로그인해 주세요.'),
             behavior: SnackBarBehavior.floating,
           ),
         );
-      // go: 회원가입 화면을 없애고 영화 목록으로 이동 → 뒤로가기로 돌아오지 않음
-      context.go('/movies');
+      // go: 회원가입 화면을 없애고 로그인 화면으로 이동
+      context.go('/login');
       return;
     }
 

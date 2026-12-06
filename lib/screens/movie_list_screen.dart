@@ -1,53 +1,70 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../data/models/tmdb_genre_dto.dart';
+import '../theme/app_colors.dart';
+import '../view_models/load_phase.dart';
 import '../view_models/movie_list_view_model.dart';
+import '../view_models/paged_movies_view_model.dart';
 import '../widgets/common_app_bar.dart';
 import '../widgets/movie_grid.dart';
 import '../widgets/movie_list_states.dart';
+import '../widgets/movie_page_footer.dart';
 
 /// View: ViewModel의 상태를 그리기만 하고, 사용자 입력은 ViewModel 메서드로 전달합니다.
-/// API 호출·JSON 파싱·30개 수집 같은 로직은 이 파일에 없습니다.
+/// 9주차: 장르는 MovieListViewModel, 영화 목록(첫 page + 더 보기)은 PagedMoviesViewModel이 담당합니다.
 class MovieListScreen extends StatelessWidget {
   const MovieListScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const CommonAppBar(title: '영화'),
-      // Consumer로 감싼 영역만 notifyListeners() 때 다시 그려집니다.
-      body: Consumer<MovieListViewModel>(
-        builder: (context, viewModel, child) {
-          return Column(
-            children: [
-              GenreChipBar(
-                genres: viewModel.genres,
-                selectedGenreId: viewModel.selectedGenreId,
-                // 요청 중에는 Chip을 비활성화해 장르를 바꾸지 못하게 합니다.
-                enabled: !viewModel.isLoading,
-                onSelected: (genreId) => context
-                    .read<MovieListViewModel>()
-                    .selectGenre(genreId),
-              ),
-              const SizedBox(height: 8),
-              Expanded(
-                child: switch (viewModel.status) {
-                  MovieListLoadStatus.idle ||
-                  MovieListLoadStatus.loading => const MovieListLoading(),
-                  MovieListLoadStatus.error => MovieListError(
-                      message: viewModel.message,
-                      onRetry: () =>
-                          context.read<MovieListViewModel>().retry(),
+      appBar: CommonAppBar(
+        title: '영화',
+        actions: [
+          // 검색 화면(/movies/search)은 NavigationBar 없이 위에 쌓입니다.
+          IconButton(
+            onPressed: () => context.push('/movies/search'),
+            icon: const Icon(Icons.search),
+            color: AppColors.primary,
+            tooltip: '영화 검색',
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Consumer<MovieListViewModel>(
+            builder: (context, viewModel, child) => GenreChipBar(
+              genres: viewModel.genres,
+              selectedGenreId: viewModel.selectedGenreId,
+              // 요청 중에도 장르를 바꿀 수 있습니다.
+              // 이전 장르의 늦은 응답은 PagedMoviesViewModel의 generation이 버립니다.
+              enabled: true,
+              onSelected: (genreId) =>
+                  context.read<MovieListViewModel>().selectGenre(genreId),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: Consumer<PagedMoviesViewModel>(
+              builder: (context, paged, child) {
+                return switch (paged.phase) {
+                  LoadPhase.idle || LoadPhase.loading => const MovieListLoading(),
+                  LoadPhase.error => MovieListError(
+                      message: paged.errorMessage,
+                      onRetry: () => context.read<MovieListViewModel>().retry(),
                     ),
-                  MovieListLoadStatus.empty => const MovieListEmpty(),
-                  MovieListLoadStatus.success =>
-                    MovieGrid(movies: viewModel.movies),
-                },
-              ),
-            ],
-          );
-        },
+                  LoadPhase.empty => const MovieListEmpty(),
+                  LoadPhase.ready => MovieGrid(
+                      movies: paged.movies,
+                      footer: MoviePageFooter(vm: paged),
+                    ),
+                };
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

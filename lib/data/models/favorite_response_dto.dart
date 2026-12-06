@@ -1,0 +1,23 @@
+/// 즐겨찾기 등록·목록 응답 항목. 제목·포스터는 없고 movieId(TMDB id)만 있습니다.
+class FavoriteResponseDto {
+  const FavoriteResponseDto({
+    required this.favoriteId,
+    required this.movieId,
+    required this.createdAt,
+  });
+
+  factory FavoriteResponseDto.fromJson(Object? json) {
+    if (json is! Map<String, dynamic>) {
+      throw const FormatException('FavoriteResponseDto must be a JSON object.');
+    }
+    return FavoriteResponseDto(
+      favoriteId: (json['favoriteId'] as num).toInt(),
+      movieId: (json['movieId'] as num).toInt(),
+      createdAt: DateTime.parse(json['createdAt'] as String),
+    );
+  }
+
+  final int favoriteId;
+  final int movieId;
+  final DateTime createdAt;
+}

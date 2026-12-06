@@ -79,7 +79,7 @@ class SignUpViewModel extends ChangeNotifier {
       _nickname.status == CheckStatus.available &&
       _email.status == CheckStatus.available;
 
-  /// POST /v6/members
+  /// POST /v8/members
   /// 중복 확인 직후에도 다른 사람이 같은 값을 가입할 수 있으므로 409를 최종 중복 결과로 봅니다.
   Future<void> submit(CreateMemberRequest request) async {
     if (isSubmitting || !isAllAvailable) return; // 연속 탭 방지

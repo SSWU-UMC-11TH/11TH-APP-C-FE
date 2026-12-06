@@ -6,7 +6,7 @@ int validateServerScore(double value) {
   return value.toInt();
 }
 
-/// POST /v6/members/{memberId}/ratings 요청 body
+/// POST /v8/ratings 요청 body (memberId 없음)
 class CreateRatingRequest {
   const CreateRatingRequest({
     required this.movieId,
